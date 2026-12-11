@@ -1,0 +1,28 @@
+[package]
+name = "bsfu"
+version = "0.1.0"
+edition = "2021"
+description = "Self-hosted WebRTC SFU that speaks the Cloudflare Realtime SFU HTTP API (drop-in for BVC)"
+license = "MIT"
+
+[dependencies]
+str0m = "0.26"
+axum = "0.8"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+anyhow = "1"
+dashmap = "6"
+rustc-hash = "2"
+rand = "0.9"
+socket2 = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
