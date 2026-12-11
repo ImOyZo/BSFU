@@ -4,10 +4,13 @@ A WebRTC **SFU (Selective Forwarding Unit) written in Rust** that speaks the
 **Cloudflare Realtime SFU HTTP API**. [BVC](https://github.com/ImOyZo/BVC) (or anything
 else built for Cloudflare Calls) can switch from Cloudflare to your own server by changing
 the API base URL. You get no bandwidth cap and no per-GB bill. It uses the same
-`CF_APP_ID` / `CF_APP_TOKEN` auth as BVC's `.env`.
+`SFU_APP_ID` / `SFU_APP_TOKEN` auth as BVC's `.env`.
+
+BSFU is a complete SFU of its own. It never contacts Cloudflare and has no fallback.
+Falling back to Cloudflare is BVC's job (see below).
 
 ```
- Browser ──HTTP──▶ BVC server ──Bearer CF_APP_TOKEN──▶ BSFU  /v1/apps/{CF_APP_ID}/...
+ Browser ──HTTP──▶ BVC server ──Bearer SFU_APP_TOKEN──▶ BSFU  /v1/apps/{SFU_APP_ID}/...
     └═══════════════ WebRTC media (UDP, SRTP) ══════════════▶ BSFU media workers
 ```
 
@@ -57,8 +60,8 @@ cargo run --release
 Minimum `.env`:
 
 ```env
-CF_APP_ID=your-app-id
-CF_APP_TOKEN=a-long-random-secret
+SFU_APP_ID=your-own-app-id
+SFU_APP_TOKEN=a-long-random-secret
 SFU_PUBLIC_IP=203.0.113.10      # the IP browsers can reach
 ```
 
@@ -66,24 +69,25 @@ Then **open UDP ports `40000`–`40000+workers-1`** (one per CPU core by default
 `9000` (or put the HTTP API behind your reverse proxy / TLS). See `.env.example` for all
 options.
 
-<!-- ## Point BVC at it
+## Using it from BVC
 
-BVC's `server/src/cloudflare.rs` has the Cloudflare URL hard-coded:
+In BVC's `.env`:
 
-```rust
-const SFU_BASE: &str = "https://rtc.live.cloudflare.com/v1";
+```env
+SFU_BASE_URL=http://127.0.0.1:9000/v1   # where BSFU's API is
+SFU_APP_ID=your-own-app-id              # same values as BSFU's .env
+SFU_APP_TOKEN=a-long-random-secret
+CF_APP_ID=                              # optional: Cloudflare fallback
+CF_APP_TOKEN=
 ```
 
-Change it to your BSFU (for example `http://127.0.0.1:9000/v1` when both run on one host),
-or make it an env var. Keep the same `CF_APP_ID` / `CF_APP_TOKEN` in both `.env` files.
-Nothing else in BVC changes: its web client and API stay the same.
-
-BVC also asks `{SFU_BASE}/turn/keys/{CF_TURN_KEY_ID}/credentials/generate-ice-servers` for
-ICE servers. BSFU answers that with `SFU_ICE_SERVERS` (default: Cloudflare's free STUN). -->
+BVC creates sessions on BSFU first. If BSFU can't create one, BVC uses Cloudflare (when
+configured), and each room stays on one SFU. TURN (`CF_TURN_KEY_*`) is requested from
+Cloudflare by BVC directly and works with either SFU.
 
 ## API (Cloudflare-compatible)
 
-All routes need `Authorization: Bearer {CF_APP_TOKEN}` and the right `{appId}`. Errors use
+All routes need `Authorization: Bearer {SFU_APP_TOKEN}` and the right `{appId}` (`SFU_APP_ID`). Errors use
 Cloudflare's shape: `{ "errorCode", "errorDescription" }`.
 
 | Method | Path | Notes |
@@ -116,8 +120,8 @@ Built on [str0m](https://github.com/algesten/str0m), a sans-IO Rust WebRTC libra
 ## Limitations
 
 - Media is UDP only, so the server must be reachable over UDP. There is no ICE-TCP and no
-  built-in TURN server. Users on networks that block UDP need a TURN server in
-  `SFU_ICE_SERVERS`.
+  built-in TURN server. Users on networks that block UDP need a TURN relay, for example
+  Cloudflare TURN through BVC's `CF_TURN_KEY_ID` / `CF_TURN_KEY_TOKEN`.
 - No simulcast layer switching or bandwidth adaptation yet. BVC doesn't use simulcast.
 - Data channels through the SFU are not implemented. BVC uses its own WebSocket for chat.
 - Single node, in-memory state. A restart drops live calls.

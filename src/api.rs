@@ -465,13 +465,9 @@ async fn stats(State(st): St, Path(app_id): Path<String>, headers: HeaderMap) ->
     })))
 }
 
-fn turn_auth(st: &AppState, headers: &HeaderMap, key_id: &str) -> Result<(), ApiError> {
-    let token = bearer(headers);
-    let turn_ok = match (&st.cfg.turn_key_id, &st.cfg.turn_key_token) {
-        (Some(id), Some(tok)) => ct_eq(key_id.as_bytes(), id.as_bytes()) && ct_eq(token, tok.as_bytes()),
-        _ => false,
-    };
-    if turn_ok || ct_eq(token, st.cfg.app_token.as_bytes()) {
+/// The TURN-style endpoints accept the app token (any key id).
+fn turn_auth(st: &AppState, headers: &HeaderMap, _key_id: &str) -> Result<(), ApiError> {
+    if ct_eq(bearer(headers), st.cfg.app_token.as_bytes()) {
         Ok(())
     } else {
         Err(ApiError::unauthorized())

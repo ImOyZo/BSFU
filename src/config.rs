@@ -1,5 +1,6 @@
-//! Environment configuration. Uses the same `CF_APP_ID` / `CF_APP_TOKEN` names as BVC,
-//! so both can share one `.env` file.
+//! Environment configuration. Uses the same `SFU_APP_ID` / `SFU_APP_TOKEN` names as BVC's
+//! "own SFU" settings, so both can share one `.env` file. (`CF_APP_ID` / `CF_APP_TOKEN` are
+//! still accepted for older setups.)
 
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 
@@ -12,9 +13,6 @@ pub struct Config {
     pub app_id: String,
     /// Bearer token clients must send.
     pub app_token: String,
-    /// Optional TURN key (only used to authenticate the generate-ice-servers endpoint).
-    pub turn_key_id: Option<String>,
-    pub turn_key_token: Option<String>,
     /// HTTP API listen address.
     pub http_addr: SocketAddr,
     /// Local IP the UDP media sockets bind to.
@@ -58,9 +56,12 @@ fn detect_local_ip() -> Option<IpAddr> {
 
 impl Config {
     pub fn from_env() -> Result<Self> {
-        let app_id = opt_env("CF_APP_ID").context("CF_APP_ID is not set (see .env.example)")?;
-        let app_token =
-            opt_env("CF_APP_TOKEN").context("CF_APP_TOKEN is not set (see .env.example)")?;
+        let app_id = opt_env("SFU_APP_ID")
+            .or_else(|| opt_env("CF_APP_ID"))
+            .context("SFU_APP_ID is not set (see .env.example)")?;
+        let app_token = opt_env("SFU_APP_TOKEN")
+            .or_else(|| opt_env("CF_APP_TOKEN"))
+            .context("SFU_APP_TOKEN is not set (see .env.example)")?;
 
         let public_ips = match opt_env("SFU_PUBLIC_IP") {
             Some(list) => list
@@ -101,8 +102,6 @@ impl Config {
         Ok(Self {
             app_id,
             app_token,
-            turn_key_id: opt_env("CF_TURN_KEY_ID"),
-            turn_key_token: opt_env("CF_TURN_KEY_TOKEN"),
             http_addr: parse_env("SFU_HTTP_ADDR", "0.0.0.0:9000".parse().unwrap())?,
             udp_bind_ip: parse_env("SFU_UDP_BIND", "0.0.0.0".parse().unwrap())?,
             udp_port,
